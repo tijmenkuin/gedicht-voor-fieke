@@ -220,9 +220,6 @@ footer{text-align:center;padding:16px 18px calc(36px + var(--sb))}
 <span class="r">de Sint</span></p>
 </main>
 
-<footer>
-  <p class="voet">Chauffeur: Fieke · Gast: Tijmen</p>
-</footer>
 
 <script>
 (function(){
@@ -238,25 +235,27 @@ footer{text-align:center;padding:16px 18px calc(36px + var(--sb))}
 
   /* ---- TOET TOET: busclaxon, als WAV gemaakt zodat hij ook speelt met de stilteschakelaar ---- */
   function maakToeter(){
-    var sr=22050, duur=1.0, n=Math.floor(sr*duur), pcm=new Int16Array(n);
-    var toeters=[[0.00,0.24],[0.36,0.92]], freqs=[392,494];
-    for(var i=0;i<n;i++){
-      var t=i/sr, env=0;
-      for(var k=0;k<toeters.length;k++){
-        var a=toeters[k][0], b=toeters[k][1];
-        if(t>=a&&t<b){ env=Math.min(1,(t-a)/0.012)*Math.min(1,(b-t)/0.035); }
+    /* klassiek busje: hoog, nasaal 'miep miep' */
+    var sr=22050, n=Math.floor(sr*0.72), x=new Float32Array(n);
+    var segs=[[0,0.18],[0.27,0.62]], f0=430, H=14;
+    for(var k=0;k<segs.length;k++){
+      var a=segs[k][0], b=segs[k][1], L=b-a, ph=0;
+      for(var i=Math.ceil(a*sr);i<Math.min(n,Math.ceil(b*sr));i++){
+        var tt=i/sr-a;
+        var env=Math.min(1,tt/0.012)*Math.min(1,(L-tt)/0.035);
+        var fi=f0*(1-0.08*Math.exp(-tt/0.06))*(1-0.004*Math.sin(2*Math.PI*6*tt));
+        ph+=2*Math.PI*fi/sr;
+        var s=0;
+        for(var h=1;h<=H;h++){ s+=Math.sin(ph*h)/h*(h%2?1:0.9); }
+        x[i]+=Math.tanh(s*1.4)*env;
       }
-      if(!env){pcm[i]=0;continue;}
-      var s=0;
-      for(var f=0;f<freqs.length;f++){
-        var w=2*Math.PI*freqs[f]*t*(1-0.004*Math.sin(2*Math.PI*6*t));
-        for(var h=1;h<=9;h++){ s+=Math.sin(w*h)/(h*(h%2?1:1.6)); }
-      }
-      s=Math.tanh(s*0.55)*0.85*env;
-      pcm[i]=s*32767|0;
     }
+    var al=Math.exp(-2*Math.PI*3500/sr), p=0, mx=0;
+    for(var i=0;i<n;i++){ p=(1-al)*x[i]+al*p; x[i]=p; if(Math.abs(p)>mx)mx=Math.abs(p); }
+    var pcm=new Int16Array(n);
+    for(var i=0;i<n;i++){ pcm[i]=(x[i]/mx*0.85*32767)|0; }
     var buf=new ArrayBuffer(44+n*2), v=new DataView(buf);
-    function str(o,x){for(var j=0;j<x.length;j++)v.setUint8(o+j,x.charCodeAt(j));}
+    function str(o,y){for(var j=0;j<y.length;j++)v.setUint8(o+j,y.charCodeAt(j));}
     str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');
     v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
     v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
